@@ -495,6 +495,71 @@ struct ToolTests {
         #expect(toolCall.function.arguments["query"] == .string("AI news"))
     }
 
+    // MARK: - MiniCPM5 Format Tests
+
+    @Test("Test MiniCPM5 Tool Call Parser - typed and CDATA values")
+    func testMiniCPM5Parser() throws {
+        let parser = MiniCPM5ToolCallParser()
+        let tools: [[String: any Sendable]] = [
+            [
+                "type": "function",
+                "function": [
+                    "name": "search_document",
+                    "parameters": [
+                        "type": "object",
+                        "properties": [
+                            "query": ["type": "string"],
+                            "limit": ["type": "integer"],
+                        ] as [String: any Sendable],
+                    ] as [String: any Sendable],
+                ] as [String: any Sendable],
+            ]
+        ]
+        let content =
+            "<function name=\"search_document\"><param name=\"query\"><![CDATA[a < b\nand </param> too]]></param><param name=\"limit\">5</param></function>"
+
+        let toolCall = try #require(parser.parse(content: content, tools: tools))
+
+        #expect(toolCall.function.name == "search_document")
+        #expect(toolCall.function.arguments["query"] == .string("a < b\nand </param> too"))
+        #expect(toolCall.function.arguments["limit"] == .int(5))
+    }
+
+    @Test("Test MiniCPM5 Tool Call Parser - split start tag, no arguments")
+    func testMiniCPM5ParserWithoutTags() throws {
+        let parser = MiniCPM5ToolCallParser()
+        // parseEOS splits on the start tag, so the parser may see the rest only.
+        let toolCall = try #require(parser.parse(content: "\"list_files\"></function>", tools: nil))
+        #expect(toolCall.function.name == "list_files")
+        #expect(toolCall.function.arguments.isEmpty)
+    }
+
+    @Test("Test MiniCPM5 Format via ToolCallProcessor - two calls, text kept")
+    func testMiniCPM5FormatProcessor() throws {
+        let processor = ToolCallProcessor(format: .minicpm5)
+        let chunks = [
+            "Let me check. ", "<func", "tion name=\"lookup\"><param name=\"q",
+            "uery\">Ada Lovelace</param></function>",
+            "\n<function name=\"lookup\"><param name=\"query\">Babbage</param></function>",
+        ]
+        var text = ""
+        for chunk in chunks {
+            if let out = processor.processChunk(chunk) { text += out }
+        }
+
+        #expect(processor.toolCalls.count == 2)
+        #expect(processor.toolCalls.first?.function.arguments["query"] == .string("Ada Lovelace"))
+        #expect(processor.toolCalls.last?.function.arguments["query"] == .string("Babbage"))
+        #expect(text.hasPrefix("Let me check."))
+        #expect(!text.contains("<function"))
+    }
+
+    @Test("Test MiniCPM5 Format is never inferred from llama")
+    func testMiniCPM5NotInferred() {
+        #expect(ToolCallFormat.infer(from: "llama") == nil)
+        #expect(ToolCallFormat.minicpm5.rawValue == "minicpm5")
+    }
+
     // MARK: - ToolCallFormat Serialization Tests
 
     @Test("Test ToolCallFormat Raw Values for Serialization")

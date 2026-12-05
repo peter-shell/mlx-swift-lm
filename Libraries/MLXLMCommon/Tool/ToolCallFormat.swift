@@ -94,6 +94,12 @@ public enum ToolCallFormat: String, Sendable, Codable, CaseIterable {
     /// Example: `[TOOL_CALLS]get_weather [ARGS]{"location": "Tokyo"}`
     case mistral
 
+    /// MiniCPM5 format: XML-style calls with no wrapper tag, CDATA for values
+    /// holding `<`, `&` or a newline. Its `model_type` is plain `llama`, so it
+    /// is never inferred: the caller names it.
+    /// Example: `<function name="search"><param name="query">AI</param></function>`
+    case minicpm5
+
     // MARK: - Factory Methods
 
     /// Create the appropriate parser for this format.
@@ -117,6 +123,8 @@ public enum ToolCallFormat: String, Sendable, Codable, CaseIterable {
             return MiniMaxM2ToolCallParser()
         case .mistral:
             return MistralToolCallParser()
+        case .minicpm5:
+            return MiniCPM5ToolCallParser()
         }
     }
 
