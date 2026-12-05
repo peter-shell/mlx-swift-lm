@@ -60,6 +60,10 @@ public enum JSONValue: Hashable, Codable, Sendable {
         switch value {
         case is NSNull:
             return .null
+        // JSONSerialization yields NSNumber, which bridges to Bool for 0 and 1,
+        // so a JSON 1 read as `as Bool` first became `true`. Read its real type.
+        case let number as NSNumber:
+            return from(number)
         case let bool as Bool:
             return .bool(bool)
         case let int as Int:
@@ -79,6 +83,12 @@ public enum JSONValue: Hashable, Codable, Sendable {
         default:
             return .string(String(describing: value))
         }
+    }
+
+    private static func from(_ number: NSNumber) -> JSONValue {
+        if CFGetTypeID(number) == CFBooleanGetTypeID() { return .bool(number.boolValue) }
+        if let int = number as? Int, Double(int) == number.doubleValue { return .int(int) }
+        return .double(number.doubleValue)
     }
 
     public var anyValue: Any {

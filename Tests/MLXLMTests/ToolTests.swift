@@ -751,4 +751,20 @@ struct ToolTests {
         #expect(second.function.name == "get_time")
         #expect(second.function.arguments["timezone"] == .string("UTC"))
     }
+
+    @Test("JSON numbers keep their type: 1 is not true, 0 is not false")
+    func testJSONNumbersKeepTheirType() throws {
+        let data = #"{"limit": 1, "offset": 0, "ratio": 1.5, "flag": true, "off": false}"#
+            .data(using: .utf8)!
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(JSONValue.from(object["limit"]!) == .int(1))
+        #expect(JSONValue.from(object["offset"]!) == .int(0))
+        #expect(JSONValue.from(object["ratio"]!) == .double(1.5))
+        #expect(JSONValue.from(object["flag"]!) == .bool(true))
+        #expect(JSONValue.from(object["off"]!) == .bool(false))
+
+        let parsed = JSONToolCallParser(startTag: "<tool_call>", endTag: "</tool_call>")
+            .parse(content: #"<tool_call>{"name": "query_table", "arguments": {"limit": 1}}</tool_call>"#, tools: nil)
+        #expect(parsed?.function.arguments["limit"] == .int(1))
+    }
 }
