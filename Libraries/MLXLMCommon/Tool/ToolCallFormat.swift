@@ -165,6 +165,12 @@ public enum ToolCallFormat: String, Sendable, Codable, CaseIterable {
             return .mistral
         }
 
+        // Granite 4.1/4.2 dense models emit the XML function format inside
+        // <tool_call>. Exact match: the granitemoehybrid (4.0) templates differ.
+        if type == "granite" {
+            return .xmlFunction
+        }
+
         return nil
     }
 }

@@ -553,6 +553,11 @@ struct ToolTests {
         #expect(ToolCallFormat.infer(from: "Mistral3") == .mistral)
         #expect(ToolCallFormat.infer(from: "mistral3_text") == .mistral)
 
+        // Granite dense models (exact match only)
+        #expect(ToolCallFormat.infer(from: "granite") == .xmlFunction)
+        #expect(ToolCallFormat.infer(from: "GRANITE") == .xmlFunction)
+        #expect(ToolCallFormat.infer(from: "granitemoehybrid") == nil)
+
         // Unknown models should return nil (use default JSON format)
         #expect(ToolCallFormat.infer(from: "llama") == nil)
         #expect(ToolCallFormat.infer(from: "qwen2") == nil)
