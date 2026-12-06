@@ -634,6 +634,41 @@ struct ToolTests {
         #expect(!text.contains("<function"))
     }
 
+    @Test("Test MiniCPM5 Format via ToolCallProcessor - schemas type the values")
+    func testMiniCPM5ProcessorWithTools() throws {
+        let tools: [[String: any Sendable]] = [
+            [
+                "type": "function",
+                "function": [
+                    "name": "query_table",
+                    "parameters": [
+                        "type": "object",
+                        "properties": [
+                            "where": ["type": "array"],
+                            "limit": ["type": "integer"],
+                        ] as [String: any Sendable],
+                    ] as [String: any Sendable],
+                ] as [String: any Sendable],
+            ]
+        ]
+        let call =
+            "<function name=\"query_table\"><param name=\"where\">[['Region', '=', 'West']]</param>"
+            + "<param name=\"limit\">50</param></function>"
+
+        let typed = ToolCallProcessor(format: .minicpm5, tools: tools)
+        _ = typed.processChunk(call)
+        let args = try #require(typed.toolCalls.first).function.arguments
+        #expect(args["where"] == .array([.array([.string("Region"), .string("="), .string("West")])]))
+        #expect(args["limit"] == .int(50))
+
+        // Without schemas, as every caller that passes none: text, as before.
+        let untyped = ToolCallProcessor(format: .minicpm5)
+        _ = untyped.processChunk(call)
+        let raw = try #require(untyped.toolCalls.first).function.arguments
+        #expect(raw["where"] == .string("[['Region', '=', 'West']]"))
+        #expect(raw["limit"] == .string("50"))
+    }
+
     @Test("Test MiniCPM5 Format is never inferred from llama")
     func testMiniCPM5NotInferred() {
         #expect(ToolCallFormat.infer(from: "llama") == nil)
