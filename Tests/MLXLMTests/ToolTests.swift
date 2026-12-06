@@ -525,6 +525,86 @@ struct ToolTests {
         #expect(toolCall.function.arguments["limit"] == .int(5))
     }
 
+    @Test("Test MiniCPM5 Tool Call Parser - Python literal lists and dicts")
+    func testMiniCPM5ParserPythonLiterals() throws {
+        let parser = MiniCPM5ToolCallParser()
+        let tools: [[String: any Sendable]] = [
+            [
+                "type": "function",
+                "function": [
+                    "name": "query_table",
+                    "parameters": [
+                        "type": "object",
+                        "properties": [
+                            "table": ["type": "string"],
+                            "where": ["type": "array"],
+                            "aggregate": ["type": "array"],
+                            "note": ["type": "string"],
+                            "options": ["type": "object"],
+                        ] as [String: any Sendable],
+                    ] as [String: any Sendable],
+                ] as [String: any Sendable],
+            ]
+        ]
+        // As Python's Jinja renders `{{ param_value }}` for a list or a dict.
+        let content =
+            "<function name=\"query_table\">"
+            + "<param name=\"table\">T1.1</param>"
+            + "<param name=\"where\">[['Region', '=', 'West'], ['Name', '=', 'O\\'Brien \"Jr\"']]</param>"
+            + "<param name=\"aggregate\">[{'column': 'Units', 'fn': 'sum', 'distinct': False, 'alias': None}]</param>"
+            + "<param name=\"note\">['kept', 'as text']</param>"
+            + "<param name=\"options\">{\"limit\": 5}</param>"
+            + "</function>"
+
+        let toolCall = try #require(parser.parse(content: content, tools: tools))
+        let args = toolCall.function.arguments
+
+        #expect(args["table"] == .string("T1.1"))
+        #expect(
+            args["where"]
+                == .array([
+                    .array([.string("Region"), .string("="), .string("West")]),
+                    .array([.string("Name"), .string("="), .string("O'Brien \"Jr\"")]),
+                ]))
+        #expect(
+            args["aggregate"]
+                == .array([
+                    .object([
+                        "column": .string("Units"), "fn": .string("sum"),
+                        "distinct": .bool(false), "alias": .null,
+                    ])
+                ]))
+        // A string parameter keeps the text, and JSON is read as before.
+        #expect(args["note"] == .string("['kept', 'as text']"))
+        #expect(args["options"] == .object(["limit": .int(5)]))
+    }
+
+    @Test("Test MiniCPM5 Tool Call Parser - malformed literals stay text")
+    func testMiniCPM5ParserMalformedLiterals() throws {
+        let parser = MiniCPM5ToolCallParser()
+        let tools: [[String: any Sendable]] = [
+            [
+                "type": "function",
+                "function": [
+                    "name": "query_table",
+                    "parameters": [
+                        "type": "object",
+                        "properties": ["where": ["type": "array"]] as [String: any Sendable],
+                    ] as [String: any Sendable],
+                ] as [String: any Sendable],
+            ]
+        ]
+        for value in [
+            "West", "'West'", "[{column=Region, fn=count}]", "[['Region', '=' = 'West']]",
+            "['unclosed]", "('a', 'b')",
+        ] {
+            let content =
+                "<function name=\"query_table\"><param name=\"where\">\(value)</param></function>"
+            let toolCall = try #require(parser.parse(content: content, tools: tools))
+            #expect(toolCall.function.arguments["where"] == .string(value))
+        }
+    }
+
     @Test("Test MiniCPM5 Tool Call Parser - split start tag, no arguments")
     func testMiniCPM5ParserWithoutTags() throws {
         let parser = MiniCPM5ToolCallParser()

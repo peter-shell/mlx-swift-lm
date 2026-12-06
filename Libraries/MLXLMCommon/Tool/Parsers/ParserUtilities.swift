@@ -28,6 +28,67 @@ func tryParseJSON(_ value: String) -> (any Sendable)? {
     return nil
 }
 
+/// Parse a Python literal list or dict, as Python's `repr` writes one, by
+/// rewriting it as JSON: single-quoted strings become double-quoted, and
+/// `True`, `False` and `None` become `true`, `false` and `null`. Tuples are
+/// not read. Returns nil unless the result is a JSON array or object.
+func tryParsePythonLiteral(_ value: String) -> (any Sendable)? {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let first = trimmed.first, first == "[" || first == "{" else { return nil }
+
+    var json = ""
+    var quote: Character? = nil
+    var escaped = false
+    var word = ""
+
+    func flushWord() {
+        switch word {
+        case "True": json += "true"
+        case "False": json += "false"
+        case "None": json += "null"
+        default: json += word
+        }
+        word = ""
+    }
+
+    for ch in trimmed {
+        if let q = quote {
+            if escaped {
+                // `\'` inside a single-quoted string is a plain quote in JSON.
+                if ch == "'" && q == "'" { json += "'" } else { json += "\\" + String(ch) }
+                escaped = false
+            } else if ch == "\\" {
+                escaped = true
+            } else if ch == q {
+                json += "\""
+                quote = nil
+            } else if ch == "\"" {
+                json += "\\\""
+            } else {
+                json += String(ch)
+            }
+            continue
+        }
+        if ch.isLetter || ch == "_" {
+            word.append(ch)
+            continue
+        }
+        flushWord()
+        if ch == "'" || ch == "\"" {
+            quote = ch
+            json += "\""
+        } else {
+            json += String(ch)
+        }
+    }
+    guard quote == nil else { return nil }
+    flushWord()
+
+    guard let parsed = tryParseJSON(json) else { return nil }
+    if parsed is [any Sendable] || parsed is [String: any Sendable] { return parsed }
+    return nil
+}
+
 // MARK: - Schema Lookup Functions
 
 /// Check if a parameter is a string type in the tool schema.

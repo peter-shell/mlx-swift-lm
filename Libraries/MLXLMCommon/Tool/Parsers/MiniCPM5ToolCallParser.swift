@@ -70,7 +70,18 @@ public struct MiniCPM5ToolCallParser: ToolCallParser, Sendable {
 
             let paramSchema = paramConfig[paramName] as? [String: any Sendable]
             let paramTypes = extractTypesFromSchema(paramSchema)
-            arguments[paramName] = convertValueWithTypes(value, types: paramTypes)
+            var converted = convertValueWithTypes(value, types: paramTypes)
+            // The template writes a value with a bare `{{ param_value }}`, which
+            // Python's Jinja renders as a Python literal: the model learned
+            // `[['Region', '=', 'West']]`, not JSON. Read that form too where
+            // the schema wants a list or an object and JSON could not.
+            if converted is String, !isCData,
+                !Set(paramTypes.map { $0.lowercased() }).isDisjoint(with: ["array", "object"]),
+                let literal = tryParsePythonLiteral(value)
+            {
+                converted = literal
+            }
+            arguments[paramName] = converted
 
             searchRange = paramEnd.upperBound ..< body.endIndex
         }
